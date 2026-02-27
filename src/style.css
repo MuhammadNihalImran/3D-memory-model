@@ -1,0 +1,44 @@
+body {
+  margin: 0;
+  background-color: #000;
+  font-family: 'Inter', sans-serif;
+  overflow: hidden;
+}
+
+#container {
+  width: 100vw;
+  height: 100vh;
+}
+
+#info {
+  position: absolute;
+  top: 10px;
+  width: 100%;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+  font-size: 14px;
+  z-index: 10;
+}
+
+.element {
+  width: 120px;
+  height: 160px;
+  box-shadow: 0px 0px 12px rgba(0, 255, 255, 0.5);
+  border: 1px solid rgba(127, 255, 255, 0.25);
+  text-align: center;
+  cursor: default;
+  background-color: rgba(0, 127, 127, 0.3);
+  transition: transform 0.5s;
+}
+
+.element img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.element:hover {
+  box-shadow: 0px 0px 20px rgba(0, 255, 255, 0.75);
+  border: 1px solid rgba(127, 255, 255, 0.75);
+}

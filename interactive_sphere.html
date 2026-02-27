@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+    <title>3D Memory Cloud</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;800&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --font-main: 'Outfit', sans-serif;
+            --glow-text: 0 0 10px rgba(255, 255, 255, 0.8), 0 0 20px rgba(255, 255, 255, 0.4);
+            --card-radius: 24px;
+        }
+
+        body {
+            margin: 0;
+            background-color: #000;
+            font-family: var(--font-main);
+            overflow: hidden;
+            color: white;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            /* Crucial for handling gestures manually */
+        }
+
+        #container {
+            width: 100vw;
+            height: 100vh;
+            cursor: grab;
+            transition: filter 0.5s ease;
+        }
+
+        #container:active {
+            cursor: grabbing;
+        }
+
+        body.modal-open #container {
+            filter: blur(10px) brightness(0.3);
+            pointer-events: none;
+        }
+
+        /* Lightbox Styles */
+        #lightbox {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            pointer-events: none;
+            opacity: 0;
+            background: rgba(0, 0, 0, 0.4);
+            transition: opacity 0.3s ease;
+        }
+
+        #lightbox.visible {
+            pointer-events: auto;
+            opacity: 1;
+        }
+
+        #mobile-card {
+            width: 90vw;
+            max-width: 400px;
+            height: auto;
+            max-height: 80vh;
+            aspect-ratio: 9/16;
+            background: rgba(20, 20, 20, 0.8);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: var(--card-radius);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transform: scale(0.8) translateY(50px);
+            opacity: 0;
+            transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
+        }
+
+        #lightbox.visible #mobile-card {
+            transform: scale(1) translateY(0);
+            opacity: 1;
+        }
+
+        #card-close {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            width: 36px;
+            height: 36px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 20;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        #card-close svg {
+            width: 18px;
+            fill: white;
+        }
+
+        #card-content {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+        }
+
+        #card-content img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            border-radius: 12px;
+        }
+
+        #card-content .text-display {
+            font-size: 42px;
+            font-weight: 800;
+            text-align: center;
+            line-height: 1.1;
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.5);
+            color: #fff;
+            padding: 20px;
+        }
+
+        /* Elements */
+        .element {
+            cursor: pointer;
+            backface-visibility: hidden;
+            transform-style: preserve-3d;
+        }
+
+        .element-text {
+            font-weight: 800;
+            color: white;
+            text-shadow: var(--glow-text);
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .element-photo {
+            background: rgba(20, 20, 20, 1);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 12px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .element-photo img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+    </style>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+
+<body>
+
+    <div id="lightbox">
+        <div id="mobile-card">
+            <div id="card-close">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+                </svg>
+            </div>
+            <div id="card-content"></div>
+        </div>
+    </div>
+
+    <div id="info"
+        style="position:fixed; bottom:20px; width:100%; text-align:center; opacity:0.5; font-size:12px; pointer-events:none;">
+        Drag to rotate • Pinch to zoom • Tap to view
+    </div>
+
+    <div id="container"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
+
+        // --- Configuration ---
+        const COUNT = 120;
+        const RADIUS = 800;
+
+        // --- 🖼️ EDIT YOUR IMAGES HERE 🖼️ ---
+        // Add your image URLs to this list. You can use local files (e.g., './images/photo1.jpg') or web URLs.
+        const IMAGE_SOURCES = [
+            "https://picsum.photos/400/600?random=1",
+            "https://picsum.photos/400/600?random=2",
+            "https://picsum.photos/400/600?random=3",
+            "https://picsum.photos/400/600?random=4",
+            "https://picsum.photos/400/600?random=5",
+            "https://picsum.photos/400/600?random=6",
+            "https://picsum.photos/400/600?random=7",
+            "https://picsum.photos/400/600?random=8",
+            "https://picsum.photos/400/600?random=9",
+            "https://picsum.photos/400/600?random=10",
+            // Add more lines as needed...
+        ];
+
+        const TEXT_CONTENT = ["hey shravan!", "memories", "2024", "❤️", "friends", "vibes", "chill", "family", "glow", "night"];
+
+        let camera, scene, renderer, group;
+
+        // ZOOM LIMITS
+        const MIN_ZOOM = 1200; // Increased from 800 (Prevents it getting too large)
+        const MAX_ZOOM = 3000; // Reduced from 4500 (Sphere stays larger)
+        let targetZoom = 2400; // Initial
+
+        // PHYSICS & INPUT
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        let rotationVelocity = { x: 0, y: 0 };
+        const friction = 0.95;
+        const rotateSensibility = 0.003;
+
+        // PINCH VARIABLES
+        let initialPinchDist = 0;
+        let isPinching = false;
+
+        init();
+        animate();
+
+        function init() {
+            const container = document.getElementById('container');
+            const lightbox = document.getElementById('lightbox');
+            const closeBtn = document.getElementById('card-close');
+
+            const closeLightbox = () => {
+                lightbox.classList.remove('visible');
+                document.body.classList.remove('modal-open');
+                rotationVelocity.y = 0.002;
+            };
+            closeBtn.addEventListener('click', closeLightbox);
+            lightbox.addEventListener('click', (e) => { if (e.target === lightbox) closeLightbox(); });
+
+            camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 1, 10000);
+            camera.position.z = targetZoom;
+
+            scene = new THREE.Scene();
+            group = new THREE.Group();
+            scene.add(group);
+
+            for (let i = 0; i < COUNT; i++) {
+                const isText = Math.random() > 0.7; // 30% Text, 70% Images
+                let element, object;
+
+                if (isText) {
+                    element = document.createElement('div');
+                    element.className = 'element element-text';
+                    const size = Math.floor(Math.random() * 40) + 20;
+                    element.style.fontSize = size + 'px';
+                    const txt = TEXT_CONTENT[Math.floor(Math.random() * TEXT_CONTENT.length)];
+                    element.textContent = txt;
+                    if (Math.random() > 0.8) {
+                        element.style.color = '#ff4d4d';
+                        element.style.textShadow = '0 0 15px rgba(255, 77, 77, 0.6)';
+                    }
+                    addInteractions(element, 'text', txt, element.style.color);
+                } else {
+                    element = document.createElement('div');
+                    element.className = 'element element-photo';
+                    // Random Dimensions (Portrait/Landscape mix)
+                    const w = Math.random() > 0.5 ? 120 : 180;
+                    const h = Math.random() > 0.5 ? 140 : 180;
+                    element.style.width = w + 'px';
+                    element.style.height = h + 'px';
+                    const img = document.createElement('img');
+
+                    // Pick Next Image from List (Cycle through)
+                    const srcIndex = i % IMAGE_SOURCES.length;
+                    img.src = IMAGE_SOURCES[srcIndex];
+
+                    element.appendChild(img);
+                    addInteractions(element, 'image', img.src);
+                }
+
+                object = new CSS3DObject(element);
+                const phi = Math.acos(-1 + (2 * i) / COUNT);
+                const theta = Math.sqrt(COUNT * Math.PI) * phi;
+                const r = RADIUS + (Math.random() * 400 - 200);
+
+                object.position.setFromSphericalCoords(r, phi, theta);
+                const vector = new THREE.Vector3();
+                vector.copy(object.position).multiplyScalar(2);
+                object.lookAt(vector);
+                object.rotation.z = (Math.random() - 0.5) * 0.5;
+
+                group.add(object);
+            }
+
+            renderer = new CSS3DRenderer();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            container.appendChild(renderer.domElement);
+
+            // --- LISTENERS ---
+            container.addEventListener('mousedown', onPointerDown);
+            container.addEventListener('touchstart', onPointerDown, { passive: false });
+
+            window.addEventListener('mousemove', onPointerMove);
+            window.addEventListener('touchmove', onPointerMove, { passive: false });
+
+            window.addEventListener('mouseup', onPointerUp);
+            window.addEventListener('touchend', onPointerUp);
+
+            // Zoom Wheel
+            window.addEventListener('wheel', onWheel, { passive: false });
+
+            window.addEventListener('resize', onWindowResize, false);
+        }
+
+        function addInteractions(element, type, content, color) {
+            let startX, startY;
+            element.addEventListener('pointerdown', (e) => {
+                startX = e.clientX; startY = e.clientY;
+            });
+            element.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openCard(type, content, color);
+            });
+        }
+
+        // --- INPUT HANDLING ---
+
+        function onWheel(event) {
+            event.preventDefault();
+            // Delta Y: Positive (scroll down) = +val. Negative (scroll up) = -val.
+            // Zoom In = Scroll Up (-delta) = Camera Z Decrease
+
+            const strength = 2.5;
+            const delta = event.deltaY * strength;
+
+            applyZoom(delta);
+        }
+
+        function applyZoom(delta) {
+            targetZoom += delta;
+
+            // STRICT CLAMP
+            if (targetZoom < MIN_ZOOM) targetZoom = MIN_ZOOM;
+            if (targetZoom > MAX_ZOOM) targetZoom = MAX_ZOOM;
+        }
+
+        function onPointerDown(event) {
+            rotationVelocity = { x: 0, y: 0 }; // Stop drift
+
+            if (event.touches && event.touches.length === 2) {
+                // START PINCH
+                isPinching = true;
+                isDragging = false;
+                const dx = event.touches[0].clientX - event.touches[1].clientX;
+                const dy = event.touches[0].clientY - event.touches[1].clientY;
+                initialPinchDist = Math.sqrt(dx * dx + dy * dy);
+                return;
+            }
+
+            isDragging = true;
+            isPinching = false;
+
+            const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+            const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+
+            previousMousePosition = { x: clientX, y: clientY };
+        }
+
+        function onPointerMove(event) {
+            event.preventDefault();
+
+            // HANDLE PINCH
+            if (isPinching && event.touches && event.touches.length === 2) {
+                const dx = event.touches[0].clientX - event.touches[1].clientX;
+                const dy = event.touches[0].clientY - event.touches[1].clientY;
+                const currentDist = Math.sqrt(dx * dx + dy * dy);
+
+                // Diff > 0 means spread (Zoom In -> Decrease Z)
+                // Diff < 0 means pinch (Zoom Out -> Increase Z)
+                const diff = initialPinchDist - currentDist;
+
+                // Sensitivity multiplier
+                const zoomSpeed = 3;
+                applyZoom(diff * zoomSpeed);
+
+                initialPinchDist = currentDist;
+                return;
+            }
+
+            // HANDLE DRAG
+            if (!isDragging) return;
+
+            const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+            const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+
+            const deltaMove = {
+                x: clientX - previousMousePosition.x,
+                y: clientY - previousMousePosition.y
+            };
+
+            group.rotation.y += deltaMove.x * rotateSensibility;
+            group.rotation.x += deltaMove.y * rotateSensibility;
+
+            rotationVelocity = {
+                x: deltaMove.y * rotateSensibility,
+                y: deltaMove.x * rotateSensibility
+            };
+
+            previousMousePosition = { x: clientX, y: clientY };
+        }
+
+        function onPointerUp(event) {
+            isDragging = false;
+            if (event.touches && event.touches.length < 2) {
+                isPinching = false;
+            }
+        }
+
+        function openCard(type, content, color) {
+            const lightbox = document.getElementById('lightbox');
+            const cardContent = document.getElementById('card-content');
+            cardContent.innerHTML = '';
+            if (type === 'image') {
+                const img = document.createElement('img'); img.src = content; cardContent.appendChild(img);
+            } else {
+                const div = document.createElement('div'); div.className = 'text-display'; div.textContent = content;
+                if (color) div.style.color = color; cardContent.appendChild(div);
+            }
+            document.body.classList.add('modal-open');
+            lightbox.classList.add('visible');
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Smooth Zoom Interpolation
+            // Move camera.z towards targetZoom
+            // Use simple lerp for smoothness
+            camera.position.z += (targetZoom - camera.position.z) * 0.1;
+
+            // Hard clamp visually just in case lerp overshoots (unlikely with this logic, but safe)
+            if (camera.position.z < MIN_ZOOM) camera.position.z = MIN_ZOOM;
+            // No, leave lerp alone, it's safer. The target is clamped.
+
+            if (!isDragging && !isPinching) {
+                group.rotation.x += rotationVelocity.x;
+                group.rotation.y += rotationVelocity.y;
+                rotationVelocity.x *= friction;
+                rotationVelocity.y *= friction;
+
+                // Drift
+                if (Math.abs(rotationVelocity.y) < 0.0001 && Math.abs(rotationVelocity.x) < 0.0001) {
+                    group.rotation.y += 0.0005;
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+
+</html>
